@@ -39,8 +39,9 @@ size_t format_line(char *buf, size_t len) {
     add(" | no fix, %d tracked", tracked);
   }
   if (st.jam_ind > 100) add(" jam %u", st.jam_ind);
-  add(" | %s %lu %s %uHz", settings::port_name(os.port), static_cast<unsigned long>(os.baud),
-      settings::proto_name(os.proto_mask), static_cast<unsigned>(1000 / (os.period_ms ? os.period_ms : 1000)));
+  const uint16_t period = os.period_ms ? os.period_ms : 1000;
+  add(" | %s %lu %s %gHz", settings::port_name(os.port), static_cast<unsigned long>(os.baud),
+      settings::proto_name(os.proto_mask), 1000.0 / period);
   if (os.unknown) add(" | unk:%lu", static_cast<unsigned long>(os.unknown));
   if (os.drops) add(" | drop:%lu", static_cast<unsigned long>(os.drops));
   return n < 0 ? 0 : (static_cast<size_t>(n) < len ? n : len - 1);

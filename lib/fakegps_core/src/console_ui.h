@@ -27,7 +27,7 @@ enum class Param : uint8_t {
   Rate,          // Hz
   Proto,         // nmea | ubx | nmea+ubx
   Talker,        // gn | gp
-  Time,          // set only
+  Time,          // shows local time; set from text
   Tz,            // POSIX TZ
   StatusPeriod,  // s
   UsbEcho,       // on | off

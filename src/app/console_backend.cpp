@@ -181,6 +181,7 @@ bool ConsoleBackend::set(Param p, const char *v, char *msg, size_t len) {
         return false;
       }
       settings::update(kSetOutput, [&](Settings &s) { s.baud = baud; });
+      snprintf(msg, len, "The GPS module restarts now. The host config (UBX) is cleared.");
       return true;
     }
     case Param::Rate: {
@@ -189,6 +190,7 @@ bool ConsoleBackend::set(Param p, const char *v, char *msg, size_t len) {
         return false;
       }
       settings::update(kSetOutput, [&](Settings &s) { s.rate_hz = static_cast<uint8_t>(d); });
+      snprintf(msg, len, "The GPS module restarts now. The host config (UBX) is cleared.");
       return true;
     }
     case Param::Proto: {
@@ -200,6 +202,7 @@ bool ConsoleBackend::set(Param p, const char *v, char *msg, size_t len) {
       }
       const uint8_t mask = i == 0 ? kProtoNmea : (i == 1 ? kProtoUbx : (kProtoNmea | kProtoUbx));
       settings::update(kSetOutput, [&](Settings &s) { s.proto_mask = mask; });
+      snprintf(msg, len, "The GPS module restarts now. The host config (UBX) is cleared.");
       return true;
     }
     case Param::Talker: {
