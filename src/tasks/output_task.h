@@ -4,6 +4,10 @@
 // the host sends (UBX configuration) and drives the PPS pin.
 #include <Arduino.h>
 
+namespace ubx {
+class UnknownLog;
+}
+
 namespace output {
 
 void start();
@@ -23,5 +27,9 @@ Stats stats();
 
 // True when the USB serial port carries GPS data (no console on USB).
 bool usb_is_gps();
+
+// Read the log of unknown host messages under the device lock.
+void with_unknown(void (*fn)(const ubx::UnknownLog &log, void *ctx), void *ctx);
+void clear_unknown();
 
 }  // namespace output
