@@ -22,7 +22,6 @@ enum class Param : uint8_t {
   SpoofKind,     // jump | drift
   SpoofPoint,    // "lat, lon"
   SpoofDrift,    // m/s
-  Port,          // uart | usb | both
   Baud,          // 4800..921600
   Rate,          // Hz
   Proto,         // nmea | ubx | nmea+ubx
@@ -84,8 +83,15 @@ class Console {
   void on_line(const char *line);
 
   // True while the person is in the menu or answers a question. Then the
-  // console does not print status lines or notices.
+  // console does not print status lines, notices or mirror lines.
   bool busy() const { return state_ != State::Main; }
+
+  // Mirror: the console shows the GPS traffic (lines from the firmware).
+  // Status lines stop while the mirror is on. Keys m and q stop it, and the
+  // menu stops it too.
+  bool mirror() const { return mirror_; }
+  void set_mirror(bool on);
+  void mirror_line(const char *text);
 
   // Periodic status line (the caller decides the period).
   void print_status();
@@ -118,6 +124,7 @@ class Console {
   Param param_ = Param::Home;
   Action pending_action_ = Action::About;
   bool time_prompt_declined_ = false;
+  bool mirror_ = false;
 };
 
 // Mode names for the console (index = mode number 1..8).

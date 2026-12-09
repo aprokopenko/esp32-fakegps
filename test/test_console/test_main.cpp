@@ -284,26 +284,84 @@ static void test_edit_empty_line_goes_back() {
 
 static void test_choice_lists_and_sets() {
   Rig r;
-  r.send({"o", "4", "1"});
-  ASSERT_OUT(r, "GPS port");
-  ASSERT_OUT(r, "1 uart");
-  ASSERT_OUT(r, "2 usb");
-  ASSERT_OUT(r, "3 both");
+  r.send({"o", "4", "3"});  // Output > Protocol
+  ASSERT_OUT(r, "Protocol");
+  ASSERT_OUT(r, "1 nmea");
+  ASSERT_OUT(r, "2 ubx");
+  ASSERT_OUT(r, "3 nmea+ubx");
   r.out.clear();
   r.send("2");
-  TEST_ASSERT_EQUAL_STRING("usb", r.be.value(ui::Param::Port).c_str());
-  ASSERT_OUT(r, "OK: GPS port");
+  TEST_ASSERT_EQUAL_STRING("ubx", r.be.value(ui::Param::Proto).c_str());
+  ASSERT_OUT(r, "OK: Protocol");
   TEST_ASSERT_TRUE(r.con.busy());
 }
 
 static void test_choice_out_of_range() {
   Rig r;
-  r.send({"o", "4", "1"});
+  r.send({"o", "4", "3"});
   r.out.clear();
   r.send("9");
   ASSERT_OUT(r, "Enter 1..3");
   TEST_ASSERT_EQUAL(0, r.be.set_params.size());
   TEST_ASSERT_TRUE(r.con.busy());
+}
+
+// ---- Mirror -------------------------------------------------------------------
+
+static void test_mirror_on_off_with_m() {
+  Rig r;
+  r.con.mirror_line("$GNGGA,1");
+  ASSERT_NOT_OUT(r, "$GNGGA,1");  // mirror is off: no lines
+  r.send("m");
+  TEST_ASSERT_TRUE(r.con.mirror());
+  TEST_ASSERT_FALSE(r.con.busy());
+  ASSERT_OUT(r, "Mirror on");
+  ASSERT_OUT(r, "Press m or q to stop");
+  r.con.mirror_line("$GNGGA,2");
+  ASSERT_OUT(r, "$GNGGA,2");
+  r.send("m");
+  TEST_ASSERT_FALSE(r.con.mirror());
+  ASSERT_OUT(r, "Mirror off");
+}
+
+static void test_mirror_stops_status_not_commands() {
+  Rig r;
+  r.send("m");
+  r.out.clear();
+  r.con.print_status();
+  TEST_ASSERT_EQUAL_STRING("", r.out.text.c_str());
+  r.send("s");  // a command still works
+  ASSERT_OUT(r, "STATUS");
+  r.send("5");
+  TEST_ASSERT_EQUAL(5, r.be.set_mode_calls.back());
+  TEST_ASSERT_TRUE(r.con.mirror());
+}
+
+static void test_mirror_q_stops() {
+  Rig r;
+  r.send({"m", "q"});
+  TEST_ASSERT_FALSE(r.con.mirror());
+  TEST_ASSERT_FALSE(r.con.busy());
+  ASSERT_OUT(r, "Mirror off");
+}
+
+static void test_mirror_menu_stops_it() {
+  Rig r;
+  r.send({"m", "o"});
+  TEST_ASSERT_FALSE(r.con.mirror());
+  TEST_ASSERT_TRUE(r.con.busy());
+  ASSERT_OUT(r, "== Settings ==");
+  r.out.clear();
+  r.con.mirror_line("$GNRMC,3");
+  TEST_ASSERT_EQUAL_STRING("", r.out.text.c_str());
+}
+
+static void test_mirror_set_from_outside() {
+  Rig r;
+  r.con.set_mirror(true);
+  TEST_ASSERT_TRUE(r.con.mirror());
+  r.con.set_mirror(false);
+  TEST_ASSERT_FALSE(r.con.mirror());
 }
 
 // ---- Actions ----------------------------------------------------------------
@@ -644,5 +702,10 @@ int main() {
   RUN_TEST(test_find_param);
   RUN_TEST(test_param_table);
   RUN_TEST(test_mode_names);
+  RUN_TEST(test_mirror_on_off_with_m);
+  RUN_TEST(test_mirror_stops_status_not_commands);
+  RUN_TEST(test_mirror_q_stops);
+  RUN_TEST(test_mirror_menu_stops_it);
+  RUN_TEST(test_mirror_set_from_outside);
   return UNITY_END();
 }

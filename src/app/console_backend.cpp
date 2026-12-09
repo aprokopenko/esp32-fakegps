@@ -62,7 +62,6 @@ void ConsoleBackend::get(Param p, char *buf, size_t len) {
     case Param::SpoofKind: snprintf(buf, len, "%s", s.spoof_kind ? "drift" : "jump"); break;
     case Param::SpoofPoint: snprintf(buf, len, "%.6f, %.6f", s.spoof_lat, s.spoof_lon); break;
     case Param::SpoofDrift: snprintf(buf, len, "%g", s.spoof_drift_mps); break;
-    case Param::Port: snprintf(buf, len, "%s", settings::port_name(s.port)); break;
     case Param::Baud: snprintf(buf, len, "%lu", static_cast<unsigned long>(s.baud)); break;
     case Param::Rate: snprintf(buf, len, "%u", s.rate_hz); break;
     case Param::Proto: snprintf(buf, len, "%s", settings::proto_name(s.proto_mask)); break;
@@ -154,19 +153,6 @@ bool ConsoleBackend::set(Param p, const char *v, char *msg, size_t len) {
       if (!parse_num(v, 0.1, 100, d, msg, len)) return false;
       settings::update(kSetReceiver, [&](Settings &s) { s.spoof_drift_mps = static_cast<float>(d); });
       return true;
-    case Param::Port: {
-      static const char *const kPorts[] = {"uart", "usb", "both"};
-      const int i = find_word(v, kPorts, 3);
-      if (i < 0) {
-        snprintf(msg, len, "enter uart, usb or both");
-        return false;
-      }
-      settings::update(kSetOutput, [&](Settings &s) { s.port = static_cast<uint8_t>(i); });
-      if (i != static_cast<int>(OutPort::Uart)) {
-        snprintf(msg, len, "USB now sends GPS data. The USB console stops. Use Bluetooth to change it back.");
-      }
-      return true;
-    }
     case Param::Baud: {
       if (!vparse::parse_double(v, d)) {
         snprintf(msg, len, "enter a baud rate");
@@ -274,9 +260,10 @@ bool ConsoleBackend::run(ui::Action a, ui::Output &out) {
                  static_cast<unsigned long>(ESP.getFreeHeap()));
       out.printf("Touch: baseline %u, now %u (touched when < 70%% of baseline)\r\n", controls::touch_baseline(),
                  controls::touch_value());
-      out.printf("GPS port: %lu bytes out, %lu drops, %lu host messages, %lu unknown\r\n",
+      out.printf("GPS UART2: %lu bytes out, %lu drops, %lu host messages, %lu unknown, %lu mirror drops\r\n",
                  static_cast<unsigned long>(os.bytes_out), static_cast<unsigned long>(os.drops),
-                 static_cast<unsigned long>(os.host_msgs), static_cast<unsigned long>(os.unknown));
+                 static_cast<unsigned long>(os.host_msgs), static_cast<unsigned long>(os.unknown),
+                 static_cast<unsigned long>(os.mirror_drops));
       out.printf("Event bus drops: %lu\r\n", static_cast<unsigned long>(bus::dropped_count()));
       return true;
     }

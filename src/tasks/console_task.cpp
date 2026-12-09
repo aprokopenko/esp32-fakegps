@@ -34,9 +34,7 @@ bool g_bt_client = false;
 
 class UsbOutput : public ui::Output {
  public:
-  void write(const char *text) override {
-    if (!output::usb_is_gps()) Serial.print(text);
-  }
+  void write(const char *text) override { Serial.print(text); }
 };
 
 class BtOutput : public ui::Output {
@@ -167,21 +165,33 @@ void handle_event(const Event &ev) {
 }
 
 void poll_inputs() {
-  if (!output::usb_is_gps()) {
-    const bool echo = settings::get().usb_echo;
-    while (Serial.available()) {
-      if (g_usb_reader.feed(static_cast<char>(Serial.read()), echo ? &g_usb_out : nullptr)) {
-        g_usb.on_line(g_usb_reader.line());
-      }
+  const bool echo = settings::get().usb_echo;
+  while (Serial.available()) {
+    if (g_usb_reader.feed(static_cast<char>(Serial.read()), echo ? &g_usb_out : nullptr)) {
+      g_usb.on_line(g_usb_reader.line());
     }
   }
   if (g_bt_on) {
     const bool client = g_bt.hasClient();
     if (client && !g_bt_client) g_bt_con.print_banner();
+    if (!client && g_bt_client) g_bt_con.set_mirror(false);  // phone left: stop the mirror
     g_bt_client = client;
     while (g_bt.available()) {
       if (g_bt_reader.feed(static_cast<char>(g_bt.read()), nullptr)) g_bt_con.on_line(g_bt_reader.line());
     }
+  }
+}
+
+// Ask the output task for mirror lines only while a console shows them.
+void pump_mirror() {
+  const bool want = g_usb.mirror() || (g_bt_on && g_bt_con.mirror());
+  output::set_mirror(want);
+  if (!want) return;
+  char line[128];
+  // Limit the work per loop, so the console stays responsive.
+  for (int i = 0; i < 64 && output::read_mirror(line, sizeof line); ++i) {
+    g_usb.mirror_line(line);
+    if (g_bt_on) g_bt_con.mirror_line(line);
   }
 }
 
@@ -198,6 +208,7 @@ void task(void *) {
     Event ev;
     while (xQueueReceive(q, &ev, 0) == pdTRUE) handle_event(ev);
     poll_inputs();
+    pump_mirror();
 
     const uint16_t period = settings::get().status_period_s;
     if (period && millis() - last_status >= period * 1000u) {

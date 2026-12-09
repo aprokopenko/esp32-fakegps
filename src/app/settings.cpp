@@ -11,7 +11,7 @@ namespace settings {
 namespace {
 
 // Change this when the Settings layout changes. Old data is then ignored.
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2;
 constexpr const char *kNs = "fakegps";
 
 struct Stored {
@@ -49,7 +49,6 @@ void defaults(Settings &s) {
   s.spoof_lat = DEFAULT_SPOOF_LAT;
   s.spoof_lon = DEFAULT_SPOOF_LON;
   s.spoof_drift_mps = DEFAULT_SPOOF_DRIFT_MPS;
-  s.port = static_cast<uint8_t>(OutPort::Uart);
   s.baud = DEFAULT_GPS_BAUD;
   s.rate_hz = DEFAULT_NAV_RATE_HZ;
   s.proto_mask = kProtoNmea;
@@ -120,15 +119,6 @@ ModelParams model_params(const Settings &s) {
   p.spoof_drift_mps = s.spoof_drift_mps;
   p.gps_only = s.talker_gp;
   return p;
-}
-
-const char *port_name(uint8_t port) {
-  switch (static_cast<OutPort>(port)) {
-    case OutPort::Uart: return "uart";
-    case OutPort::Usb: return "usb";
-    case OutPort::Both: return "both";
-  }
-  return "?";
 }
 
 const char *proto_name(uint8_t mask) {

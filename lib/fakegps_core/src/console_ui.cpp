@@ -14,7 +14,6 @@ namespace {
 // --- Parameters ------------------------------------------------------------
 
 const char *const kSpoofKinds[] = {"jump", "drift"};
-const char *const kPorts[] = {"uart", "usb", "both"};
 const char *const kBauds[] = {"4800", "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"};
 const char *const kRates[] = {"1", "2", "5", "10"};
 const char *const kProtos[] = {"nmea", "ubx", "nmea+ubx"};
@@ -36,7 +35,6 @@ const ParamInfo kParams[] = {
     {Param::SpoofKind, "spoof", "Spoof type", "", "", CHOICES(kSpoofKinds)},
     {Param::SpoofPoint, "spoofpoint", "Spoof point", "", "lat, lon: the fake position (jump) or the drift direction from home (drift)", nullptr, 0},
     {Param::SpoofDrift, "drift", "Spoof drift speed", "m/s", "0.1..100", nullptr, 0},
-    {Param::Port, "port", "GPS port", "", "", CHOICES(kPorts)},
     {Param::Baud, "baud", "Baud", "", "", CHOICES(kBauds)},
     {Param::Rate, "rate", "Rate", "Hz", "", CHOICES(kRates)},
     {Param::Proto, "proto", "Protocol", "", "", CHOICES(kProtos)},
@@ -83,7 +81,7 @@ const MenuDef kMenus[] = {
     {"Location", 0, {P(Home), P(HomeAlt)}, 2},
     {"Motion", 0, {P(Bearing), P(Distance), P(SpeedSlow), P(SpeedFast), P(Accel)}, 5},
     {"Receiver", 0, {P(Ttff), P(Noise), P(SpoofKind), P(SpoofPoint), P(SpoofDrift)}, 5},
-    {"Output", 0, {P(Port), P(Baud), P(Rate), P(Proto), P(Talker)}, 5},
+    {"Output", 0, {P(Baud), P(Rate), P(Proto), P(Talker)}, 4},
     {"Time", 0, {P(Time), P(Tz)}, 2},
     {"Console", 0, {P(StatusPeriod), P(UsbEcho)}, 2},
     {"Device", 0, {P(Bluetooth), A(About, "About"), A(Defaults, "Reset to defaults"), A(Reboot, "Reboot")}, 4},
@@ -161,13 +159,14 @@ void Console::print_banner() {
 
 void Console::print_keys() {
   out_.line("[1]Silent [2]NoFix [3]Cold [4]Static [5]Slow [6]Fast [7]Jam [8]Spoof");
-  out_.line("[o] settings  [s] status  [u] unknown UBX  [?] help");
+  out_.line("[o] settings  [m] mirror  [s] status  [u] unknown UBX  [?] help");
 }
 
 void Console::print_help() {
   out_.line("Keys (press Enter after the key):");
   out_.line("  1..8   set the mode");
   out_.line("  o, #   open the settings menu (status output stops while you are in it)");
+  out_.line("  m      mirror: show the GPS data to and from the host (m or q = stop)");
   out_.line("  s      show the status now");
   out_.line("  u      show unknown messages from the host (u c = clear)");
   out_.line("  ?      this help");
@@ -186,7 +185,7 @@ void Console::print_help() {
 }
 
 void Console::print_status() {
-  if (busy()) return;
+  if (busy() || mirror_) return;
   char buf[256];
   be_.status_line(buf, sizeof buf);
   out_.line(buf);
@@ -195,6 +194,21 @@ void Console::print_status() {
 void Console::notice(const char *text) {
   if (busy()) return;
   out_.printf("> %s\r\n", text);
+}
+
+void Console::set_mirror(bool on) {
+  if (on == mirror_) return;
+  mirror_ = on;
+  if (on) {
+    out_.line("Mirror on: GPS data on UART2. Lines with << come from the host.");
+    out_.line("Status output is off. Press m or q to stop.");
+  } else {
+    out_.line("Mirror off.");
+  }
+}
+
+void Console::mirror_line(const char *text) {
+  if (mirror_ && !busy()) out_.line(text);
 }
 
 void Console::exit_to_main() {
@@ -275,7 +289,18 @@ void Console::main_line(const char *s) {
     after_mode_set(m);
     return;
   }
+  if (vparse::equals_ci(s, "m")) {
+    set_mirror(!mirror_);
+    if (!mirror_) print_keys();
+    return;
+  }
+  if (vparse::equals_ci(s, "q") && mirror_) {
+    set_mirror(false);
+    print_keys();
+    return;
+  }
   if (vparse::equals_ci(s, "o") || vparse::equals_ci(s, "#")) {
+    set_mirror(false);
     out_.line("Status output is paused. Press q to exit menu.");
     open_menu(0);
     return;

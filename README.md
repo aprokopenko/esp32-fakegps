@@ -14,7 +14,8 @@ The firmware emulates a u-blox NEO-M8N. It sends NMEA 0183 v4.10 and UBX message
 - Fake sky: 12 GPS, 6 GLONASS and 6 Galileo satellites that move slowly.
 - Motion on one line: the object goes from the home point to the end point and back.
 - PPS output (100 ms pulse each second, only when there is a fix).
-- GPS data goes out on UART2, on USB, or on both.
+- GPS data goes out on UART2 (TX/RX pins, like a real module).
+- Mirror: the console can show the GPS traffic to and from the host as readable lines.
 - Control with a touch wire and the BOOT button. The on-board LED shows the state.
 - Console on USB and on Bluetooth Classic (SPP): menu, keys and `/commands`.
 - Settings are saved in flash (NVS). The last mode comes back after a reboot.
@@ -169,11 +170,9 @@ In mode 8, the LED pattern for a correct position is the one-flash pattern. It d
 The console runs on two transports at the same time:
 
 - **USB**: 115200 baud, 8N1. Use `pio device monitor` or any terminal program. USB echo is on by default (`echo` setting).
-- **Bluetooth Classic (SPP)**: the device name is `FakeGPS-XXXX` (the last two bytes of the Bluetooth MAC address). Pair with the phone or PC, then open a serial terminal. On Android, use the app "Serial Bluetooth Terminal". Tip: put `1` to `8`, `o`, `q` and `b` on its macro buttons. The console prints a banner when a client connects.
+- **Bluetooth Classic (SPP)**: the device name is `FakeGPS-XXXX` (the last two bytes of the Bluetooth MAC address). Pair with the phone or PC, then open a serial terminal. On Android, use the app "Serial Bluetooth Terminal". Tip: put `1` to `8`, `o`, `m`, `q` and `b` on its macro buttons. The console prints a banner when a client connects.
 
 Send one line at a time. Press Enter after each key. The maximum line length is 127 characters.
-
-When the USB port carries GPS data (setting `port` = `usb` or `both`), the USB console stops. Use Bluetooth.
 
 ### Main keys
 
@@ -181,6 +180,7 @@ When the USB port carries GPS data (setting `port` = `usb` or `both`), the USB c
 |---|---|
 | `1` to `8` | Set the mode. A name also works in `/mode` (see below). |
 | `o` or `#` | Open the settings menu. Status output stops while you are in the menu. |
+| `m` | Mirror on or off (see below) |
 | `s` | Show the status line now |
 | `u` | Show the log of unknown host messages |
 | `u c` | Clear that log |
@@ -190,11 +190,31 @@ When the USB port carries GPS data (setting `port` = `usb` or `both`), the USB c
 The device prints a status line every 5 s (set with `status`; 0 = off). Example:
 
 ```
-13:01:02 set | 4 Static fix | 3D 14sv HDOP 0.64 | 50.45010,30.52340 0.0m/s 90deg | uart 9600 nmea 1Hz
+13:01:02 set | 4 Static fix | 3D 14sv HDOP 0.64 | 50.45010,30.52340 0.0m/s 90deg | 9600 nmea 1Hz
 ```
 
-The fields are: local time and time source, mode number and name, phase, fix type with number of satellites and HDOP, position, speed and course, and the output (port, baud, protocol, rate).
+The fields are: local time and time source, mode number and name, phase, fix type with number of satellites and HDOP, position, speed and course, and the output (baud, protocols that go out now, rate).
 The device also prints short notices that start with `> `, for example `> Mode 5: Move slow (touch)`, `> Fix: 3D` and `> Time: ...`.
+
+### Mirror
+
+Press `m` to see the GPS traffic on UART2 in this console (USB or Bluetooth, the one where you pressed the key).
+
+```
+$GNRMC,113420.00,A,5027.00565,N,03031.40472,E,0.069,0.00,091225,,,A,V*0F
+$GNGGA,113420.00,5027.00565,N,03031.40472,E,1,14,0.63,178.6,M,25.0,M,,*4A
+<< $PUBX,41,1,0003,0001,115200,0*1E
+-- baud 115200
+<< <UBX CFG-MSG 3B>
+<UBX ACK-ACK 2B>
+<UBX NAV-PVT 92B>
+```
+
+- NMEA sentences show as they are. Each UBX message shows as one line with its name and payload length.
+- Lines with `<< ` come from the host. Lines with `-- ` are changes of the module (baud, rate, power on).
+- Status lines stop while the mirror is on. Notices and all keys and commands work as usual.
+- Press `m` or `q` to stop. The menu (`o`) also stops the mirror. A Bluetooth disconnect stops it too.
+- If the console is too slow (high rate on USB), some mirror lines are lost. `About` shows the count. The GPS output itself does not lose data.
 
 ### Settings menu
 
@@ -220,7 +240,6 @@ Settings
      Spoof point ........... lat, lon
      Spoof drift speed ..... m/s
  4 Output >
-     GPS port .............. uart | usb | both
      Baud .................. 4800 ... 921600
      Rate .................. Hz
      Protocol .............. nmea | ubx | nmea+ubx
@@ -268,7 +287,7 @@ Periodic status lines and `> ` notices can come at any time. Set `/set status 0`
 | `/line <bearing> <distance>` | `/line 90 1000` | Set the line direction (deg) and length (m) |
 | `/speed <slow> <fast>` | `/speed 1.5 15` | Set the speeds (m/s) |
 | `/time <time>` | `/time 2025-12-09 14:30` | Set the time (see "Time") |
-| `/set <key> <value>` | `/set port usb` | Change a setting |
+| `/set <key> <value>` | `/set baud 115200` | Change a setting |
 | `/get <key\|all>` | `/get all` | Read one setting or all settings |
 | `/unknown [clear]` | `/unknown` | Show or clear the unknown-message log |
 | `/defaults` | `/defaults` | Reset all settings |
@@ -302,7 +321,6 @@ ERR rate: use 1, 2, 5 or 10
 | `spoof` | Spoof type | `jump`, `drift` | jump |
 | `spoofpoint` | Fake position (jump) or drift direction from home (drift) | `lat, lon` | 52.9, 30.5 |
 | `drift` | Spoof drift speed | 0.1 to 100 m/s | 3.0 |
-| `port` | GPS output port | `uart`, `usb`, `both` | uart |
 | `baud` | Baud rate (the module restarts, host UBX config is cleared) | 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600 | 9600 |
 | `rate` | Update rate (the module restarts) | 1, 2, 5, 10 Hz | 1 |
 | `proto` | Output protocols (the module restarts) | `nmea`, `ubx`, `nmea+ubx` | nmea |
@@ -317,7 +335,7 @@ The line moves back and forth. The object accelerates and brakes with `accel`, a
 Mode 4 (Static) puts the object at the home point.
 Boolean values also accept `yes`/`no`, `y`/`n`, `1`/`0` and `true`/`false`.
 
-When you change `port`, `baud`, `rate`, `proto` or `talker`, the emulated module restarts with these values.
+When you change `baud`, `rate`, `proto` or `talker`, the emulated module restarts with these values.
 This also removes any setting that the host sent with UBX.
 
 ### Unknown host messages
@@ -383,18 +401,6 @@ After power on, the emulated module acts like a u-blox module with factory setti
 The host can change the module with UBX or `$PUBX` messages. The firmware does not save these changes. They are lost at reboot.
 A high rate at a low baud rate does not fit. The status line then shows `drop:N`. Use a higher baud rate.
 
-### Port
-
-| `port` | GPS data goes to | USB console |
-|---|---|---|
-| `uart` | UART2 (GPIO17 and GPIO16) | Works |
-| `usb` | The USB serial port. The board itself is a USB GPS. | Stops. Use Bluetooth. |
-| `both` | UART2 and USB | Stops. Use Bluetooth. |
-
-With `usb` or `both`, the USB port uses the GPS baud rate (default 9600), not 115200.
-To go back to `uart`, connect with Bluetooth and run `/set port uart`.
-If Bluetooth is off, hold BOOT for 5 s to turn it on.
-
 ### UBX output messages
 
 NAV-PVT, NAV-POSLLH, NAV-VELNED, NAV-STATUS, NAV-SOL, NAV-DOP, NAV-SAT, NAV-TIMEGPS, NAV-TIMEUTC and MON-HW.
@@ -408,7 +414,7 @@ GGA, GLL, GSA, GSV, RMC and VTG. The host can change the rate of each message wi
 
 | Message | Behavior |
 |---|---|
-| CFG-PRT | Poll and set. Ports 1 (UART) and 3 (USB). Sets protocols and baud rate. |
+| CFG-PRT | Poll and set. Port 1 (UART) (port 3 is accepted too). Sets protocols and baud rate. |
 | CFG-MSG | Poll and set (3-byte and 8-byte forms). |
 | CFG-RATE | Poll and set. Measurement period 100 ms or more (10 Hz at most). |
 | CFG-CFG | ACK. The firmware saves nothing. |
@@ -454,7 +460,7 @@ All recipes need the wiring in "Hardware" and a mode with a fix (4, 5 or 6).
 
 ### Raspberry Pi or PC with gpsd
 
-- Set `port` to `usb` (use Bluetooth for the console). The board is then a USB GPS.
+- Connect a USB serial adapter (3.3 V) to the GPS pins: adapter RX to GPIO17, adapter TX to GPIO16, GND to GND.
 - Start gpsd and a client:
 
 ```sh
@@ -462,8 +468,9 @@ gpsd -N -D2 /dev/ttyUSB0
 cgps
 ```
 
-- The USB baud rate is the GPS baud rate (9600 by default). gpsd should detect it.
-- You can also use `port` = `uart` with a USB serial adapter.
+- `/dev/ttyUSB0` here is the adapter, not the USB port of the ESP32 board (that one is the console).
+- The GPS baud rate is 9600 by default. gpsd should detect it.
+- To see the data without an adapter, use the mirror (`m`) in the console.
 
 ### ESP32 or Arduino with TinyGPS++
 
@@ -493,7 +500,7 @@ cp .env.example .env
 |---|---|---|---|
 | `FAKEGPS_PORT` | `fakegps_setup.py` | Serial port of the device console (USB or Bluetooth rfcomm) | `/dev/ttyUSB0` |
 | `FAKEGPS_BAUD` | `fakegps_setup.py` | Baud rate of the console | `115200` |
-| `GPS_CHECK_PORT` | `gps_check.py` | Port where the GPS stream is read | `/dev/ttyUSB0` |
+| `GPS_CHECK_PORT` | `gps_check.py` | USB serial adapter on the GPS pins | `/dev/ttyUSB0` |
 | `GPS_CHECK_BAUD` | `gps_check.py` | Baud rate of the GPS stream | `9600` |
 
 Command-line flags override `.env`. The `.env` file is not committed.
@@ -501,7 +508,7 @@ Command-line flags override `.env`. The `.env` file is not committed.
 ### fakegps_setup.py
 
 The script sets the home point, the line, the speeds and the time. It sends `/home`, `/line`, `/speed`, `/time` (the PC time), and optionally `/mode`, and then `/status`.
-It needs the console. The console is on USB when `port` is `uart`. Otherwise use Bluetooth (for example `/dev/rfcomm0`).
+It needs the console: the USB port of the board (for example `/dev/ttyUSB0`) or Bluetooth (for example `/dev/rfcomm0`).
 `--address` and `--to` use the Nominatim search service of OpenStreetMap. They need an internet connection.
 
 ```sh
@@ -526,6 +533,7 @@ Options: `--port`, `--baud`, `--home LAT,LON` or `--address`, `--alt M`, `--bear
 ### gps_check.py
 
 The script reads NMEA and UBX from a serial port or a capture file, and prints one summary line per second.
+To read the GPS port, connect a USB serial adapter (3.3 V) to GPIO17/GPIO16 and GND. The USB port of the board is the console, not the GPS port. Without an adapter, use the mirror (`m`) to look at the data.
 
 ```sh
 python tools/gps_check.py --port /dev/ttyUSB0 --baud 9600
@@ -589,10 +597,10 @@ PLAN.md                   Design plan (in Ukrainian)
 | Task | Job |
 |---|---|
 | `receiver` | Waits for each UTC epoch, runs the receiver model, publishes `NavTick`, `FixChanged` and `ModeChanged`. Handles the mode requests and saves the mode. |
-| `output` | On `NavTick`, encodes NMEA and UBX and writes them to the port. Reads the host input. Drives PPS. Restarts the emulated module when output settings change. |
+| `output` | On `NavTick`, encodes NMEA and UBX and writes them to UART2. Reads the host input. Drives PPS. Restarts the emulated module when output settings change. Makes the mirror lines. |
 | `controls` | Reads the touch wire and BOOT every 20 ms. Publishes tap, hold and long hold. |
 | `led` | Makes the LED pattern (20 ms frames, PWM). Shows the mode number after a change. |
-| `console` | Runs the USB and Bluetooth consoles. Prints status lines and notices. Turns Bluetooth on and off. |
+| `console` | Runs the USB and Bluetooth consoles. Prints status lines, notices and mirror lines. Turns Bluetooth on and off. |
 
 ## Known limits
 

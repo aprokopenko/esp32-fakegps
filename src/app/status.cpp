@@ -40,7 +40,7 @@ size_t format_line(char *buf, size_t len) {
   }
   if (st.jam_ind > 100) add(" jam %u", st.jam_ind);
   const uint16_t period = os.period_ms ? os.period_ms : 1000;
-  add(" | %s %lu %s %gHz", settings::port_name(os.port), static_cast<unsigned long>(os.baud),
+  add(" | %lu %s %gHz", static_cast<unsigned long>(os.baud),
       settings::proto_name(os.proto_mask), 1000.0 / period);
   if (os.unknown) add(" | unk:%lu", static_cast<unsigned long>(os.unknown));
   if (os.drops) add(" | drop:%lu", static_cast<unsigned long>(os.drops));

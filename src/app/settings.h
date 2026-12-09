@@ -4,8 +4,6 @@
 
 #include "receiver_model.h"
 
-enum class OutPort : uint8_t { Uart = 0, Usb = 1, Both = 2 };
-
 enum ProtoMask : uint8_t {
   kProtoNmea = 1 << 0,
   kProtoUbx = 1 << 1,
@@ -44,8 +42,7 @@ struct Settings {
   double spoof_lon;
   float spoof_drift_mps;
 
-  // GPS output: the "factory default" of the emulated module after power on.
-  uint8_t port;        // OutPort
+  // GPS output on UART2: the "factory default" of the emulated module.
   uint32_t baud;
   uint8_t rate_hz;
   uint8_t proto_mask;  // ProtoMask
@@ -84,7 +81,6 @@ void reset_to_defaults();
 // Model parameters from settings.
 ModelParams model_params(const Settings &s);
 
-const char *port_name(uint8_t port);
 const char *proto_name(uint8_t mask);
 
 }  // namespace settings
