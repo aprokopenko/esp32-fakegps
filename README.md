@@ -401,7 +401,9 @@ After power on, the emulated module acts like a u-blox module with factory setti
 - With `proto` = `ubx` or `nmea+ubx`, the module starts with NAV-PVT, NAV-STATUS and NAV-DOP in every epoch and NAV-SAT in every fifth epoch. With `proto` = `ubx`, NMEA is off.
 
 The host can change the module with UBX or `$PUBX` messages. The firmware does not save these changes. They are lost at reboot.
-A high rate at a low baud rate does not fit. The status line then shows `drop:N`. Use a higher baud rate.
+A high rate at a low baud rate does not fit (for example, 10 Hz UBX at 9600 baud). Then:
+- The module drops navigation epochs. The status line shows `drop:N` and the mirror shows a note every 5 s. Use a higher baud rate.
+- The UART queue keeps at most two epochs. Responses to the host (ACK, NAK, poll answers) always go out, so a baud change from the host is not late.
 
 ### UBX output messages
 

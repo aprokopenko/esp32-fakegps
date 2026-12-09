@@ -21,7 +21,7 @@ struct Stats {
   uint8_t proto_mask;   // protocols that go out now (ProtoMask)
   uint16_t period_ms;   // navigation period
   uint32_t bytes_out;
-  uint32_t drops;       // epochs dropped: no space in the TX buffer
+  uint32_t drops;       // epochs dropped: the TX queue was not short (tx_gate.h)
   uint32_t host_msgs;   // messages from the host
   uint32_t unknown;     // unknown messages from the host
   uint32_t mirror_drops;  // mirror lines lost: the console was too slow

@@ -11,6 +11,7 @@
 #include "config.h"
 #include "nmea.h"
 #include "receiver_task.h"
+#include "tx_gate.h"
 #include "ubx.h"
 
 namespace output {
@@ -24,6 +25,7 @@ constexpr size_t kUartRxBuf = 1024;
 constexpr size_t kEpochBuf = 4096;
 constexpr size_t kMirrorBuf = 6144;
 constexpr uint32_t kPpsWidthUs = 100000;
+constexpr uint32_t kDropNoteMs = 5000;  // mirror note about dropped epochs, at most this often
 
 HardwareSerial &gps_uart = Serial2;
 
@@ -34,6 +36,9 @@ ubx::Parser g_parser;
 SemaphoreHandle_t g_dev_mutex = nullptr;
 
 uint32_t g_applied_baud = 0;
+size_t g_tx_capacity = 0;  // free TX space when the queue is empty
+uint32_t g_drop_note_ms = 0;
+uint32_t g_drop_noted = 0;
 QueueHandle_t g_queue = nullptr;
 esp_timer_handle_t g_pps_timer = nullptr;
 RingbufHandle_t g_mirror = nullptr;
@@ -91,31 +96,73 @@ void buf_append(const char *data, size_t len) {
   g_buf_len += len;
 }
 
-void nmea_sink(const char *line, size_t len, void *) {
-  buf_append(line, len);
-  if (g_mirror_on.load() && len >= 2) {
-    char text[nmea::kMaxSentence];
-    const size_t n = std::min(len - 2, sizeof text - 1);  // without "\r\n"
-    memcpy(text, line, n);
-    text[n] = 0;
-    mirror_text(text);
+// Show the bytes that went to the host: NMEA lines as text, UBX frames as names.
+void mirror_block(const char *data, size_t len) {
+  if (!g_mirror_on.load()) return;
+  const uint8_t *d = reinterpret_cast<const uint8_t *>(data);
+  size_t i = 0;
+  while (i < len) {
+    if (d[i] == '$') {
+      size_t e = i;
+      while (e < len && d[e] != '\r' && d[e] != '\n') ++e;
+      char text[nmea::kMaxSentence];
+      const size_t n = std::min(e - i, sizeof text - 1);
+      memcpy(text, data + i, n);
+      text[n] = 0;
+      mirror_text(text);
+      i = e;
+    } else if (d[i] == ubx::kSync1 && i + 6 <= len && d[i + 1] == ubx::kSync2) {
+      const size_t plen = d[i + 4] | (d[i + 5] << 8);
+      mirror_ubx("", d[i + 2], d[i + 3], plen);
+      i += ubx::kOverhead + plen;
+    } else {
+      ++i;
+    }
   }
 }
 
-void ubx_sink(const uint8_t *data, size_t len, void *) {
-  buf_append(reinterpret_cast<const char *>(data), len);
-  if (len >= ubx::kOverhead) mirror_ubx("", data[2], data[3], len - ubx::kOverhead);
-}
+void nmea_sink(const char *line, size_t len, void *) { buf_append(line, len); }
 
-void flush_buf() {
+void ubx_sink(const uint8_t *data, size_t len, void *) { buf_append(reinterpret_cast<const char *>(data), len); }
+
+// A navigation epoch: drop it if the TX queue is not short (see tx_gate.h).
+void flush_epoch() {
   if (g_buf_len == 0) return;
-  if (static_cast<size_t>(gps_uart.availableForWrite()) >= g_buf_len) {
+  const size_t space = static_cast<size_t>(gps_uart.availableForWrite());
+  const size_t queued = g_tx_capacity > space ? g_tx_capacity - space : 0;
+  if (txgate::accept_epoch(queued, g_buf_len, space)) {
     gps_uart.write(reinterpret_cast<const uint8_t *>(g_buf), g_buf_len);
     g_bytes_out.fetch_add(g_buf_len);
+    mirror_block(g_buf, g_buf_len);
   } else {
     g_drops.fetch_add(1);
   }
   g_buf_len = 0;
+}
+
+// Responses to the host always go out. write() waits for free space.
+void flush_response() {
+  if (g_buf_len == 0) return;
+  gps_uart.write(reinterpret_cast<const uint8_t *>(g_buf), g_buf_len);
+  g_bytes_out.fetch_add(g_buf_len);
+  mirror_block(g_buf, g_buf_len);
+  g_buf_len = 0;
+}
+
+// Tell the mirror reader that epochs are dropped (not each one).
+void note_drops() {
+  const uint32_t drops = g_drops.load();
+  if (!g_mirror_on.load()) {
+    g_drop_noted = drops;  // report only the drops while the mirror is on
+    return;
+  }
+  if (drops == g_drop_noted) return;
+  const uint32_t now = millis();
+  if (g_drop_note_ms != 0 && now - g_drop_note_ms < kDropNoteMs) return;
+  mirror_printf("-- %lu epochs dropped: the baud rate is too low for this output",
+                static_cast<unsigned long>(drops - g_drop_noted));
+  g_drop_noted = drops;
+  g_drop_note_ms = now;
 }
 
 void pps_off(void *) { digitalWrite(PPS_PIN, LOW); }
@@ -173,8 +220,9 @@ void on_nav_tick(uint32_t epoch) {
   const ubx::Device::Config &c = g_dev.cfg();
   if (c.out_proto & ubx::kProtoNmea) nmea::build_epoch(st, c.nmea, epoch, nmea_sink, nullptr);
   g_dev.build_epoch(st, epoch, ubx_sink, nullptr);
-  flush_buf();
+  flush_epoch();
   xSemaphoreGive(g_dev_mutex);
+  note_drops();
 
   // PPS: rising edge at the top of each second when the fix is valid.
   if (st.has_fix() && (st.utc_ms % 1000) == 0) {
@@ -209,7 +257,7 @@ void handle_parsed(ubx::Parser::Result r) {
   } else {
     g_dev.on_nmea(g_parser.nmea_line(), millis(), act);
   }
-  flush_buf();  // answers go out with the old baud
+  flush_response();  // answers go out with the old baud
   xSemaphoreGive(g_dev_mutex);
 
   if (act.baud_changed) apply_baud();
@@ -252,6 +300,7 @@ void start() {
   gps_uart.setTxBufferSize(kUartTxBuf);
   gps_uart.setRxBufferSize(kUartRxBuf);
   gps_uart.begin(s.baud, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
+  g_tx_capacity = static_cast<size_t>(gps_uart.availableForWrite());
   g_applied_baud = s.baud;
   load_from_settings();
 
