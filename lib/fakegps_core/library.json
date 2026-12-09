@@ -1,0 +1,10 @@
+{
+  "name": "fakegps_core",
+  "version": "0.1.0",
+  "description": "Pure C++ core of the fake GPS receiver: geo math, GPS time, motion, sky, receiver model, NMEA and UBX codecs, console menu.",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "flags": "-std=gnu++17"
+  }
+}
