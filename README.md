@@ -25,7 +25,7 @@ The firmware emulates a u-blox NEO-M8N. It sends NMEA 0183 v4.10 and UBX message
 
 You need only an ESP32 DevKit v1 (board `esp32doit-devkit-v1`) and a USB cable.
 You need no extra parts.
-To control the modes with touch, connect one short wire to GPIO32.
+To control the modes with touch, touch GPIO13 with a finger, or connect a short wire to it. On the 30-pin board GPIO13 is the third pin from the bottom on the left side (USB at the bottom), next to GND.
 
 | Function | ESP32 pin | Connect to |
 |---|---|---|
@@ -33,7 +33,7 @@ To control the modes with touch, connect one short wire to GPIO32.
 | GPS RX (UART2 RX) | GPIO16 | TX of the host |
 | Ground | GND | GND of the host |
 | PPS | GPIO18 | PPS input of the host (optional) |
-| Touch input (T9) | GPIO32 | A short wire (optional) |
+| Touch input (T4) | GPIO13 | Your finger, or a short wire (optional) |
 | LED | GPIO2 | On-board blue LED |
 | BOOT button | GPIO0 | On-board BOOT button |
 

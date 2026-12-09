@@ -9,7 +9,7 @@
 constexpr uint8_t LED_PIN = 2;        // on-board blue LED
 constexpr bool LED_ACTIVE_HIGH = true;
 constexpr uint8_t BOOT_BTN_PIN = 0;   // on-board BOOT button, active low
-constexpr uint8_t TOUCH_PIN = 32;     // T9: connect a wire here
+constexpr uint8_t TOUCH_PIN = 13;     // T4: touch the pin or connect a wire
 constexpr uint8_t GPS_TX_PIN = 17;    // UART2 TX -> RX of the host
 constexpr uint8_t GPS_RX_PIN = 16;    // UART2 RX <- TX of the host
 constexpr uint8_t PPS_PIN = 18;       // 1 Hz time pulse when fix is valid
