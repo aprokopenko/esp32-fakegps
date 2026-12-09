@@ -16,9 +16,6 @@ enum class EvType : uint8_t {
   FixChanged,        // fix type or phase changed (fix.fix, fix.phase)
   SettingsChanged,   // settings were changed     (settings.groups)
   TimeSet,           // system time was set       (time.quality)
-  ConsoleMenuState,  // menu opened or closed     (flag.on)
-  RadioToggle,       // request: Bluetooth on/off
-  RadioChanged,      // Bluetooth state changed   (flag.on)
   Count
 };
 
@@ -53,9 +50,6 @@ struct Event {
     struct {
       uint8_t quality;
     } time;
-    struct {
-      bool on;
-    } flag;
   };
 };
 

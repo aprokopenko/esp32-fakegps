@@ -23,9 +23,6 @@ void setup() {
   output::start();
   receiver::start();
   controls::start();
-
-  Serial.println();
-  Serial.println("FakeGPS started.");
 }
 
 void loop() {
