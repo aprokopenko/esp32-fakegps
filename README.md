@@ -220,39 +220,39 @@ $GNGGA,113420.00,5027.00565,N,03031.40472,E,1,14,0.63,178.6,M,25.0,M,,*4A
 
 ### Settings menu
 
-Press `o`. Enter the number of an item. In the menu, `b` goes back and `q` exits to the main screen.
+Press `o`. Enter the number of an item. In the menu, `b` goes back one level, `m` goes to the top of the menu (from any level, also from an edit prompt), and `q` exits to the main screen. On the main screen `m` is the mirror; in the menu it is "menu top".
 An empty line in an edit prompt goes back.
 A change is saved at once.
 
 ```
 Settings
- 1 Location >
+ 1 Location  > home point, altitude
      Home point ............ lat, lon
      Altitude .............. m
- 2 Motion >
+ 2 Motion    > line direction and length, speeds
      Bearing ............... deg
      Distance .............. m
      Speed slow ............ m/s
      Speed fast ............ m/s
      Acceleration .......... m/s2
- 3 Receiver >
+ 3 Receiver  > cold start time, noise, spoofing
      Cold start time ....... s
      Position noise ........ m
      Spoof type ............ jump | drift
      Spoof point ........... lat, lon
      Spoof drift speed ..... m/s
- 4 Output >
+ 4 Output    > GPS baud, rate, protocol, talker
      Baud .................. 4800 ... 921600
      Rate .................. Hz
      Protocol .............. nmea | ubx | nmea+ubx
      NMEA talker ........... gn | gp
- 5 Time >
+ 5 Time      > set the time, time zone
      Time
      Time zone
- 6 Console >
+ 6 Console   > status period, USB echo
      Status period ......... s
      USB echo .............. on | off
- 7 Device >
+ 7 Device    > Bluetooth, about, defaults, reboot
      Bluetooth ............. on | off
      About
      Reset to defaults

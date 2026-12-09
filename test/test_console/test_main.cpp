@@ -306,6 +306,49 @@ static void test_choice_out_of_range() {
   TEST_ASSERT_TRUE(r.con.busy());
 }
 
+// ---- Menu top (m) and descriptions -------------------------------------------
+
+static void test_root_menu_has_descriptions() {
+  Rig r;
+  r.send("o");
+  ASSERT_OUT(r, "Location  > home point, altitude");
+  ASSERT_OUT(r, "Device    > Bluetooth");
+  ASSERT_OUT(r, " q exit");
+}
+
+static void test_m_from_submenu_goes_to_top() {
+  Rig r;
+  r.send({"o", "2"});
+  ASSERT_OUT(r, "m menu top");
+  r.out.clear();
+  r.send("m");
+  ASSERT_OUT(r, "== Settings ==");
+  TEST_ASSERT_TRUE(r.con.busy());
+  TEST_ASSERT_FALSE(r.con.mirror());
+}
+
+static void test_m_from_edit_goes_to_top() {
+  Rig r;
+  r.send({"o", "2", "3"});  // edit Speed slow
+  ASSERT_OUT(r, "m = menu top");
+  r.out.clear();
+  r.send("m");
+  ASSERT_OUT(r, "== Settings ==");
+  TEST_ASSERT_EQUAL(0, r.be.set_params.size());
+  TEST_ASSERT_TRUE(r.con.busy());
+}
+
+static void test_m_from_choice_goes_to_top() {
+  Rig r;
+  r.send({"o", "4", "3"});  // choose Protocol
+  r.out.clear();
+  r.send("m");
+  ASSERT_OUT(r, "== Settings ==");
+  TEST_ASSERT_EQUAL(0, r.be.set_params.size());
+  r.send("q");
+  TEST_ASSERT_FALSE(r.con.busy());
+}
+
 // ---- Mirror -------------------------------------------------------------------
 
 static void test_mirror_on_off_with_m() {
@@ -702,6 +745,10 @@ int main() {
   RUN_TEST(test_find_param);
   RUN_TEST(test_param_table);
   RUN_TEST(test_mode_names);
+  RUN_TEST(test_root_menu_has_descriptions);
+  RUN_TEST(test_m_from_submenu_goes_to_top);
+  RUN_TEST(test_m_from_edit_goes_to_top);
+  RUN_TEST(test_m_from_choice_goes_to_top);
   RUN_TEST(test_mirror_on_off_with_m);
   RUN_TEST(test_mirror_stops_status_not_commands);
   RUN_TEST(test_mirror_q_stops);

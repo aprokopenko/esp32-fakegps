@@ -113,6 +113,7 @@ class Console {
   void print_menu();
   void start_edit(Param p);
   void exit_to_main();
+  bool nav_key(const char *s);  // q = exit, m = menu top
   void after_mode_set(uint8_t mode);
   void print_help();
   bool apply(Param p, const char *value);

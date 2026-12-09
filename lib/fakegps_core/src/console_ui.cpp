@@ -55,6 +55,7 @@ struct Item {
   Kind kind;
   int target;  // menu index, Param or Action
   const char *label;  // for Sub and Act
+  const char *desc;   // for Sub: what is inside
 };
 
 struct MenuDef {
@@ -64,19 +65,19 @@ struct MenuDef {
   int n;
 };
 
-#define P(x) {Kind::Par, static_cast<int>(Param::x), nullptr}
-#define A(x, l) {Kind::Act, static_cast<int>(Action::x), l}
+#define P(x) {Kind::Par, static_cast<int>(Param::x), nullptr, nullptr}
+#define A(x, l) {Kind::Act, static_cast<int>(Action::x), l, nullptr}
 
 const MenuDef kMenus[] = {
     {"Settings",
      -1,
-     {{Kind::Sub, 1, "Location"},
-      {Kind::Sub, 2, "Motion"},
-      {Kind::Sub, 3, "Receiver"},
-      {Kind::Sub, 4, "Output"},
-      {Kind::Sub, 5, "Time"},
-      {Kind::Sub, 6, "Console"},
-      {Kind::Sub, 7, "Device"}},
+     {{Kind::Sub, 1, "Location", "home point, altitude"},
+      {Kind::Sub, 2, "Motion", "line direction and length, speeds"},
+      {Kind::Sub, 3, "Receiver", "cold start time, noise, spoofing"},
+      {Kind::Sub, 4, "Output", "GPS baud, rate, protocol, talker"},
+      {Kind::Sub, 5, "Time", "set the time, time zone"},
+      {Kind::Sub, 6, "Console", "status period, USB echo"},
+      {Kind::Sub, 7, "Device", "Bluetooth, about, defaults, reboot"}},
      7},
     {"Location", 0, {P(Home), P(HomeAlt)}, 2},
     {"Motion", 0, {P(Bearing), P(Distance), P(SpeedSlow), P(SpeedFast), P(Accel)}, 5},
@@ -170,7 +171,7 @@ void Console::print_help() {
   out_.line("  s      show the status now");
   out_.line("  u      show unknown messages from the host (u c = clear)");
   out_.line("  ?      this help");
-  out_.line("In the menu: number = select, b = back, q = exit.");
+  out_.line("In the menu: number = select, b = back, m = menu top, q = exit.");
   out_.line("Commands for scripts (reply starts with OK or ERR):");
   out_.line("  /mode <1..8|name>  /next  /prev  /status");
   out_.line("  /home <lat>,<lon> [alt]  /line <bearing> <distance>  /speed <slow> <fast>");
@@ -351,7 +352,7 @@ void Console::print_menu() {
     const Item &it = m.items[i];
     switch (it.kind) {
       case Kind::Sub:
-        out_.printf(" %d %s >\r\n", i + 1, it.label);
+        out_.printf(" %d %-9s > %s\r\n", i + 1, it.label, it.desc ? it.desc : "");
         break;
       case Kind::Act:
         out_.printf(" %d %s\r\n", i + 1, it.label);
@@ -370,7 +371,19 @@ void Console::print_menu() {
       }
     }
   }
-  out_.line(m.parent < 0 ? " q exit" : " b back | q exit");
+  out_.line(m.parent < 0 ? " q exit" : " b back | m menu top | q exit");
+}
+
+bool Console::nav_key(const char *s) {
+  if (vparse::equals_ci(s, "q")) {
+    exit_to_main();
+    return true;
+  }
+  if (vparse::equals_ci(s, "m")) {
+    open_menu(0);
+    return true;
+  }
+  return false;
 }
 
 void Console::menu_line(const char *s) {
@@ -379,10 +392,7 @@ void Console::menu_line(const char *s) {
     print_menu();
     return;
   }
-  if (vparse::equals_ci(s, "q")) {
-    exit_to_main();
-    return;
-  }
+  if (nav_key(s)) return;
   if (vparse::equals_ci(s, "b")) {
     if (m.parent < 0) {
       exit_to_main();
@@ -392,13 +402,13 @@ void Console::menu_line(const char *s) {
     return;
   }
   if (vparse::equals_ci(s, "?")) {
-    out_.line("Enter the item number. b = back, q = exit.");
+    out_.line("Enter the item number. b = back, m = menu top, q = exit.");
     return;
   }
   char *end = nullptr;
   const long n = strtol(s, &end, 10);
   if (*end != 0 || n < 1 || n > m.n) {
-    out_.printf("Enter 1..%d, b or q.\r\n", m.n);
+    out_.printf("Enter 1..%d, b, m or q.\r\n", m.n);
     return;
   }
   const Item &it = m.items[n - 1];
@@ -435,11 +445,11 @@ void Console::start_edit(Param p) {
     for (uint8_t i = 0; i < pi.n_choices; ++i) {
       out_.printf(" %u %s%s\r\n", i + 1, pi.choices[i], vparse::equals_ci(val, pi.choices[i]) ? "  *" : "");
     }
-    out_.line(" b back | q exit");
+    out_.line(" b back | m menu top | q exit");
   } else {
     state_ = State::Edit;
     out_.printf("%s. Now: %s%s%s\r\n", pi.label, val, pi.unit[0] ? " " : "", pi.unit);
-    out_.printf("Enter %s.\r\nEmpty line or b = back, q = exit.\r\n", pi.hint);
+    out_.printf("Enter %s.\r\nEmpty line or b = back, m = menu top, q = exit.\r\n", pi.hint);
   }
 }
 
@@ -463,15 +473,12 @@ void Console::edit_line(const char *s) {
     print_menu();
     return;
   }
-  if (vparse::equals_ci(s, "q")) {
-    exit_to_main();
-    return;
-  }
+  if (nav_key(s)) return;
   if (apply(param_, s)) {
     state_ = State::Menu;
     print_menu();
   } else {
-    out_.line("Try again, or b = back.");
+    out_.line("Try again, or b = back, m = menu top.");
   }
 }
 
@@ -482,14 +489,11 @@ void Console::choose_line(const char *s) {
     print_menu();
     return;
   }
-  if (vparse::equals_ci(s, "q")) {
-    exit_to_main();
-    return;
-  }
+  if (nav_key(s)) return;
   char *end = nullptr;
   const long n = strtol(s, &end, 10);
   if (*end != 0 || n < 1 || n > pi.n_choices) {
-    out_.printf("Enter 1..%u, b or q.\r\n", pi.n_choices);
+    out_.printf("Enter 1..%u, b, m or q.\r\n", pi.n_choices);
     return;
   }
   apply(param_, pi.choices[n - 1]);
