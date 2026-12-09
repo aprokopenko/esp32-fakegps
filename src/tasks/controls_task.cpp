@@ -4,6 +4,7 @@
 
 #include "app/event_bus.h"
 #include "config.h"
+#include "press_detector.h"
 
 namespace controls {
 
@@ -12,9 +13,8 @@ namespace {
 constexpr uint32_t kStack = 3072;
 constexpr UBaseType_t kPriority = 3;
 constexpr uint32_t kPollMs = 20;
-constexpr uint32_t kDebounceMs = 50;
-constexpr uint32_t kHoldMs = 1500;
-constexpr uint32_t kLongHoldMs = 5000;
+constexpr uint32_t kTouchReleaseMs = 150;  // finger must be away this long
+constexpr uint32_t kButtonReleaseMs = 60;
 // ESP32 touch value goes DOWN when you touch the pin.
 constexpr float kPressRatio = 0.70f;
 constexpr float kReleaseRatio = 0.80f;
@@ -23,42 +23,17 @@ constexpr uint16_t kMinBaseline = 10;  // below this the touch input is not usab
 std::atomic<uint16_t> g_baseline{0};
 std::atomic<uint16_t> g_value{0};
 
-class PressDetector {
- public:
-  PressDetector(EvSource src, bool long_hold) : src_(src), long_hold_(long_hold) {}
-
-  void update(bool pressed, uint32_t now) {
-    if (pressed && !down_) {
-      down_ = true;
-      t0_ = now;
-      long_sent_ = false;
-    } else if (pressed && down_) {
-      if (long_hold_ && !long_sent_ && now - t0_ >= kLongHoldMs) {
-        long_sent_ = true;
-        send(EvType::ControlLongHold);
-      }
-    } else if (!pressed && down_) {
-      down_ = false;
-      const uint32_t d = now - t0_;
-      if (long_sent_ || d < kDebounceMs) return;
-      send(d < kHoldMs ? EvType::ControlTap : EvType::ControlHold);
-    }
+void send(PressEvent e, EvSource src) {
+  Event ev{};
+  switch (e) {
+    case PressEvent::Tap: ev.type = EvType::ControlTap; break;
+    case PressEvent::Hold: ev.type = EvType::ControlHold; break;
+    case PressEvent::LongHold: ev.type = EvType::ControlLongHold; break;
+    case PressEvent::None: return;
   }
-
- private:
-  void send(EvType t) {
-    Event ev{};
-    ev.type = t;
-    ev.control.source = src_;
-    bus::publish(ev);
-  }
-
-  EvSource src_;
-  bool long_hold_;
-  bool down_ = false;
-  bool long_sent_ = false;
-  uint32_t t0_ = 0;
-};
+  ev.control.source = src;
+  bus::publish(ev);
+}
 
 uint16_t read_touch_filtered() {
   // Median of three reads removes single spikes.
@@ -72,8 +47,19 @@ uint16_t read_touch_filtered() {
 }
 
 void task(void *) {
-  PressDetector touch(EvSource::Touch, false);
-  PressDetector boot(EvSource::BootButton, true);
+  // Touch: Hold comes at 1.5 s while the finger is on the pin, so the LED
+  // shows the new mode at once. Short gaps in the touch signal are ignored.
+  PressConfig tc;
+  tc.release_ms = kTouchReleaseMs;
+  tc.hold_while_pressed = true;
+  tc.long_hold = false;
+  PressDetector touch(tc);
+  // BOOT: Hold comes on release (1.5..5 s), LongHold at 5 s (Bluetooth).
+  PressConfig bc;
+  bc.release_ms = kButtonReleaseMs;
+  bc.hold_while_pressed = false;
+  bc.long_hold = true;
+  PressDetector boot(bc);
 
   // Calibrate: average of untouched reads.
   uint32_t sum = 0;
@@ -99,10 +85,10 @@ void task(void *) {
       // Follow slow drift (temperature, wire position) while not touched.
       if (!touched) baseline = baseline * 0.995f + v * 0.005f;
       g_baseline = static_cast<uint16_t>(baseline);
-      touch.update(touched, now);
+      send(touch.update(touched, now), EvSource::Touch);
     }
 
-    boot.update(digitalRead(BOOT_BTN_PIN) == LOW, now);
+    send(boot.update(digitalRead(BOOT_BTN_PIN) == LOW, now), EvSource::BootButton);
     vTaskDelay(pdMS_TO_TICKS(kPollMs));
   }
 }

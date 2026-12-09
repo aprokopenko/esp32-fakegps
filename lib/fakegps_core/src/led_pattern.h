@@ -30,7 +30,10 @@ class LedPattern {
 
  private:
   float announce_brightness(uint32_t now_ms) const;
-  float breathing(float period_ms, uint32_t now_ms);
+  // Cycle phase 0..1. It grows by dt / period, so a change of the period
+  // does not make a jump.
+  double advance_phase(float period_ms, uint32_t now_ms);
+  float charging(float progress, uint32_t now_ms);
   float flicker(uint32_t now_ms);
 
   Rng rng_;
@@ -40,7 +43,7 @@ class LedPattern {
   uint32_t announce_start_ms_ = 0;
   uint32_t announce_count_ = 0;
 
-  // Breathing phase in cycles (0..1). It grows by dt / period on each call.
+  // Cycle phase of the cold start pattern (0..1).
   double breath_phase_ = 0;
   uint32_t breath_last_ms_ = 0;
   bool breath_have_last_ = false;

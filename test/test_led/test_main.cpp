@@ -33,21 +33,6 @@ static int count_flashes(LedPattern &led, const LedInput &in, uint32_t end_ms, u
   return n;
 }
 
-// Finds the times of the local minima of a breathing wave. Sampling is every 10 ms.
-static std::vector<uint32_t> find_minima(LedPattern &led, const LedInput &in, uint32_t end_ms) {
-  std::vector<float> v;
-  for (uint32_t t = 0; t <= end_ms; t += 10) {
-    const float b = led.brightness(in, t);
-    TEST_ASSERT_TRUE_MESSAGE(b >= 0.0f && b <= 1.0f, "breathing value in 0..1");
-    v.push_back(b);
-  }
-  std::vector<uint32_t> minima;
-  for (size_t i = 1; i + 1 < v.size(); i++) {
-    if (v[i] < v[i - 1] && v[i] <= v[i + 1]) minima.push_back(static_cast<uint32_t>(i * 10));
-  }
-  return minima;
-}
-
 // ---- Silent ---------------------------------------------------------------------
 
 void test_off_blip_only_at_start_of_cycle() {
@@ -84,35 +69,71 @@ void test_searching_breathing() {
 
 // ---- ColdStart ------------------------------------------------------------------
 
-void test_acquiring_fast_period_at_full_progress() {
-  LedPattern led;
-  const std::vector<uint32_t> m = find_minima(led, input(Mode::ColdStart, Phase::Acquiring, 1.0f), 2500);
-  TEST_ASSERT_TRUE_MESSAGE(m.size() >= 2, "at least two minima");
-  const int d = static_cast<int>(m[1]) - static_cast<int>(m[0]);
-  ASSERT_NEAR(800, d, 20, "period at progress 1");
-}
-
-void test_acquiring_slow_period_at_zero_progress() {
-  LedPattern led;
-  const std::vector<uint32_t> m = find_minima(led, input(Mode::ColdStart, Phase::Acquiring, 0.0f), 7500);
-  TEST_ASSERT_TRUE_MESSAGE(m.size() >= 2, "at least two minima");
-  const int d = static_cast<int>(m[1]) - static_cast<int>(m[0]);
-  ASSERT_NEAR(3000, d, 20, "period at progress 0");
-}
-
-void test_acquiring_wave_is_continuous_when_period_changes() {
-  LedPattern led;
-  float prev = led.brightness(input(Mode::ColdStart, Phase::Acquiring, 0.0f), 0);
-  float max_step = 0;
-  for (uint32_t t = 20; t <= 10000; t += 20) {
-    const float progress = static_cast<float>(t) / 10000.0f;
-    const float b = led.brightness(input(Mode::ColdStart, Phase::Acquiring, progress), t);
-    TEST_ASSERT_TRUE_MESSAGE(b >= 0.0f && b <= 1.0f, "value in 0..1");
-    max_step = std::fmax(max_step, std::fabs(b - prev));
+// Times of sharp drops (the end of each "charging" cycle).
+static std::vector<uint32_t> find_drops(LedPattern &led, const LedInput &in, uint32_t duration) {
+  std::vector<uint32_t> drops;
+  float prev = led.brightness(in, 0);
+  for (uint32_t t = 10; t <= duration; t += 10) {
+    const float b = led.brightness(in, t);
+    if (prev - b > 0.15f) drops.push_back(t);
     prev = b;
   }
-  // The fastest wave (period 800 ms, step 20 ms) changes at most about 0.12 per step.
-  TEST_ASSERT_TRUE_MESSAGE(max_step < 0.15f, "no jump in the wave");
+  return drops;
+}
+
+static float max_level(LedPattern &led, const LedInput &in, uint32_t duration) {
+  float m = 0;
+  for (uint32_t t = 0; t <= duration; t += 10) m = std::fmax(m, led.brightness(in, t));
+  return m;
+}
+
+void test_acquiring_fast_cycle_at_full_progress() {
+  LedPattern led;
+  const std::vector<uint32_t> d = find_drops(led, input(Mode::ColdStart, Phase::Acquiring, 1.0f), 3000);
+  TEST_ASSERT_TRUE_MESSAGE(d.size() >= 3, "at least three drops");
+  ASSERT_NEAR(700, static_cast<int>(d[2]) - static_cast<int>(d[1]), 20, "cycle at progress 1");
+}
+
+void test_acquiring_slow_cycle_at_zero_progress() {
+  LedPattern led;
+  const std::vector<uint32_t> d = find_drops(led, input(Mode::ColdStart, Phase::Acquiring, 0.0f), 7000);
+  TEST_ASSERT_TRUE_MESSAGE(d.size() >= 2, "at least two drops");
+  ASSERT_NEAR(2000, static_cast<int>(d[1]) - static_cast<int>(d[0]), 20, "cycle at progress 0");
+}
+
+void test_acquiring_peak_grows_with_progress() {
+  LedPattern a, b;
+  const float low = max_level(a, input(Mode::ColdStart, Phase::Acquiring, 0.0f), 4000);
+  const float high = max_level(b, input(Mode::ColdStart, Phase::Acquiring, 1.0f), 4000);
+  ASSERT_NEAR(0.3, low, 0.03, "peak at progress 0");
+  ASSERT_NEAR(1.0, high, 0.05, "peak at progress 1");
+}
+
+void test_acquiring_rises_slowly_and_drops_fast() {
+  // Inside a cycle the light only goes up (small steps); the only big change is the drop.
+  LedPattern led;
+  const LedInput in = input(Mode::ColdStart, Phase::Acquiring, 0.5f);
+  float prev = led.brightness(in, 0);
+  int drops = 0;
+  for (uint32_t t = 20; t <= 6000; t += 20) {
+    const float b = led.brightness(in, t);
+    TEST_ASSERT_TRUE_MESSAGE(b >= 0.0f && b <= 1.0f, "value in 0..1");
+    if (b < prev) {
+      TEST_ASSERT_TRUE_MESSAGE(prev - b > 0.15f, "light goes down only in a sharp drop");
+      ++drops;
+    } else {
+      TEST_ASSERT_TRUE_MESSAGE(b - prev < 0.1f, "rise is smooth");
+    }
+    prev = b;
+  }
+  TEST_ASSERT_TRUE_MESSAGE(drops >= 3, "drops happen");
+}
+
+void test_acquiring_differs_from_searching() {
+  // Searching (no fix) never drops sharply; acquiring does.
+  LedPattern s, a;
+  TEST_ASSERT_EQUAL_UINT(0, find_drops(s, input(Mode::NoFix, Phase::Searching), 6000).size());
+  TEST_ASSERT_TRUE(find_drops(a, input(Mode::ColdStart, Phase::Acquiring, 0.0f), 6000).size() >= 2);
 }
 
 // ---- Fix ------------------------------------------------------------------------
@@ -279,9 +300,11 @@ int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_off_blip_only_at_start_of_cycle);
   RUN_TEST(test_searching_breathing);
-  RUN_TEST(test_acquiring_fast_period_at_full_progress);
-  RUN_TEST(test_acquiring_slow_period_at_zero_progress);
-  RUN_TEST(test_acquiring_wave_is_continuous_when_period_changes);
+  RUN_TEST(test_acquiring_fast_cycle_at_full_progress);
+  RUN_TEST(test_acquiring_slow_cycle_at_zero_progress);
+  RUN_TEST(test_acquiring_peak_grows_with_progress);
+  RUN_TEST(test_acquiring_rises_slowly_and_drops_fast);
+  RUN_TEST(test_acquiring_differs_from_searching);
   RUN_TEST(test_fix_static_one_flash_per_second);
   RUN_TEST(test_fix_static_flash_length);
   RUN_TEST(test_fix_move_slow_two_flashes_per_second);

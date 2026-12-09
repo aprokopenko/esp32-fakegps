@@ -11,11 +11,15 @@ constexpr uint32_t kAnnounceStepMs = 250;   // time from one flash start to the 
 constexpr uint32_t kAnnounceFlashMs = 100;  // length of one flash
 constexpr uint32_t kAnnouncePauseMs = 500;  // pause after the last flash
 
-// Breathing.
+// Breathing (no fix).
 constexpr double kBreathMax = 0.6;
 constexpr double kBreathSlowMs = 3000.0;
-constexpr double kBreathFastMs = 800.0;
-constexpr uint32_t kBreathMaxGapMs = 200;  // a longer gap between calls is cut
+
+// Charging (cold start): slow rise, sharp drop.
+constexpr float kChargeSlowMs = 2000.0f;  // cycle at progress 0
+constexpr float kChargeFastMs = 700.0f;   // cycle at progress 1
+constexpr float kChargePeakMin = 0.3f;    // peak at progress 0
+constexpr uint32_t kMaxGapMs = 200;       // a longer gap between calls is cut
 
 // Flicker.
 constexpr int kFlickerMinMs = 30;
@@ -72,18 +76,27 @@ float LedPattern::announce_brightness(uint32_t now_ms) const {
   return (dt % kAnnounceStepMs) < kAnnounceFlashMs ? 1.0f : 0.0f;
 }
 
-// Smooth wave. The phase is the sum of dt / period, so a change of the
-// period does not make a jump in the wave.
-float LedPattern::breathing(float period_ms, uint32_t now_ms) {
+double LedPattern::advance_phase(float period_ms, uint32_t now_ms) {
   if (breath_have_last_) {
     uint32_t dt = now_ms - breath_last_ms_;
-    if (dt > kBreathMaxGapMs) dt = kBreathMaxGapMs;
+    if (dt > kMaxGapMs) dt = kMaxGapMs;
     breath_phase_ += static_cast<double>(dt) / static_cast<double>(period_ms);
     breath_phase_ -= std::floor(breath_phase_);
   }
   breath_last_ms_ = now_ms;
   breath_have_last_ = true;
-  return static_cast<float>(kBreathMax * (0.5 - 0.5 * std::cos(2.0 * kPi * breath_phase_)));
+  return breath_phase_;
+}
+
+// "Charging": the light rises slowly and then goes off at once. The cycle
+// gets shorter and the peak gets brighter while the satellites come in.
+// The sharp drop makes it different from the soft breathing of "no fix".
+float LedPattern::charging(float progress, uint32_t now_ms) {
+  const float p = clamp01(progress);
+  const float period = kChargeSlowMs + (kChargeFastMs - kChargeSlowMs) * p;
+  const float peak = kChargePeakMin + (1.0f - kChargePeakMin) * p;
+  const double ph = advance_phase(period, now_ms);
+  return static_cast<float>(peak * ph * ph);
 }
 
 // New random level after a random time of 30..150 ms.
@@ -125,12 +138,9 @@ float LedPattern::brightness(const LedInput &in, uint32_t now_ms) {
             kBreathMax *
             (0.5 - 0.5 * std::cos(2.0 * kPi * static_cast<double>(now_ms % 3000) / kBreathSlowMs)));
         break;
-      case Phase::Acquiring: {
-        const float p = clamp01(in.acquire_progress);
-        const float period = static_cast<float>(kBreathSlowMs + (kBreathFastMs - kBreathSlowMs) * p);
-        out = breathing(period, now_ms);
+      case Phase::Acquiring:
+        out = charging(in.acquire_progress, now_ms);
         break;
-      }
       case Phase::Fix:
         switch (in.mode) {
           case Mode::MoveSlow:

@@ -130,7 +130,8 @@ After the spoofed part, the position returns to the true position at once.
 | Action | Result |
 |---|---|
 | Tap the touch wire or tap BOOT | Next mode (8 is followed by 1) |
-| Hold the touch wire or BOOT for 1.5 s, then release | Previous mode (1 is followed by 8) |
+| Hold the touch pin for 1.5 s | Previous mode (1 is followed by 8). The change comes at 1.5 s; the LED shows the new mode, then you can release. |
+| Hold BOOT for 1.5 to 5 s, then release | Previous mode |
 | Hold BOOT for 5 s | Bluetooth on or off |
 
 Notes:
@@ -138,6 +139,7 @@ Notes:
 - The mode is saved. It comes back after a reboot.
 - The firmware reads the touch input at start-up. Do not touch the wire during the first second after power on.
 - The firmware counts the touch when the value is below 70 % of the untouched value.
+- A short gap in the touch signal (less than 150 ms) does not end the touch. One long touch gives one step back, also with an unsteady finger.
 - The 5 s BOOT action starts when you reach 5 s. You do not need to release the button.
 - The BOOT button also puts the ESP32 in download mode if you hold it while you reset the board. Do not hold it at reset.
 
@@ -150,7 +152,7 @@ After power on, the LED fades in for about 0.5 s.
 |---|---|
 | One short pulse (30 ms, half brightness) every 4 s | Mode 1, Silent |
 | Slow breathing (3 s period) | Mode 2, No fix. The module is searching. |
-| Breathing that gets faster (3 s down to 0.8 s) | Mode 3, Cold start. The module is acquiring. It gets faster as the TTFF gets closer. |
+| "Charging": the light rises slowly, then goes off at once. The cycle gets shorter (2 s down to 0.7 s) and the peak brighter. | Mode 3, Cold start. The module is acquiring. It gets faster as the TTFF gets closer. |
 | One flash per second | Fix. Mode 4, or Mode 3 after the first 3D fix. Like real GPS modules. |
 | Two flashes per second | Mode 5, Move slow, with a fix |
 | Three short flashes per second | Mode 6, Move fast, with a fix |
