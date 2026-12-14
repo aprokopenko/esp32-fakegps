@@ -62,7 +62,7 @@ void ned_to_ecef(double lat_deg, double lon_deg, double vn, double ve, double vd
 
 bool is_supported_output(uint8_t cls, uint8_t id) {
   if (cls == kNmeaCls) return id < nmea::kMsgCount;
-  if (cls == kMon) return id == kMonHw;
+  if (cls == kMon) return id == kMonHw || id == kMonHw2;
   if (cls != kNav) return false;
   switch (id) {
     case kNavPosllh:
@@ -73,6 +73,7 @@ bool is_supported_output(uint8_t cls, uint8_t id) {
     case kNavVelned:
     case kNavTimegps:
     case kNavTimeutc:
+    case kNavSvinfo:
     case kNavSat:
       return true;
     default:
@@ -466,6 +467,39 @@ size_t enc_nav_sat(const ReceiverState &s, uint8_t *p) {
   return off;
 }
 
+// Old satellite message (u-blox 5 to 8). ArduPilot polls it to find the chip
+// generation (globalFlags) and repeats the poll until it gets an answer.
+size_t enc_nav_svinfo(const ReceiverState &s, uint8_t *p) {
+  put_u32(p, 0, itow(s));
+  put_u8(p, 4, s.num_sats);
+  put_u8(p, 5, kChipGenM8);  // globalFlags
+  put_u16(p, 6, 0);
+  size_t off = 8;
+  for (uint8_t i = 0; i < s.num_sats; ++i) {
+    const SatInfo &sat = s.sats[i];
+    uint8_t svid = sat.svid;  // NAV-SVINFO numbers: GLONASS 65..96, Galileo 211..246
+    if (sat.gnss == Gnss::Glonass) svid = static_cast<uint8_t>(svid + 64);
+    if (sat.gnss == Gnss::Galileo) svid = static_cast<uint8_t>(svid + 210);
+    uint8_t flags = 0;
+    uint8_t quality = 1;  // searching
+    if (sat.cno > 0) {
+      flags = 0x04 | 0x08;          // orbitAvail, orbitEph
+      quality = sat.used ? 7 : 4;   // code and carrier locked / code locked
+    }
+    if (sat.used) flags |= 0x01;    // svUsed
+    put_u8(p, off + 0, i);          // chn
+    put_u8(p, off + 1, svid);
+    put_u8(p, off + 2, flags);
+    put_u8(p, off + 3, quality);
+    put_u8(p, off + 4, sat.cno);
+    p[off + 5] = static_cast<uint8_t>(sat.elev_deg);
+    put_i16(p, off + 6, static_cast<int16_t>(sat.azim_deg));
+    put_i32(p, off + 8, 0);         // prRes
+    off += 12;
+  }
+  return off;
+}
+
 size_t enc_mon_hw(const ReceiverState &s, uint8_t *p) {
   memset(p, 0, 60);
   const uint8_t jam = s.jam_ind;
@@ -478,6 +512,18 @@ size_t enc_mon_hw(const ReceiverState &s, uint8_t *p) {
   put_u32(p, 24, 0x0001EFFF);                                 // usedMask
   put_u8(p, 45, jam);                                         // jamInd
   return 60;
+}
+
+// Extended hardware status. ArduPilot enables it (rate 5) and logs it (UBX2).
+size_t enc_mon_hw2(const ReceiverState &s, uint8_t *p) {
+  memset(p, 0, 28);
+  const uint8_t mag = static_cast<uint8_t>(150 - s.jam_ind / 4);  // I/Q signal magnitude
+  p[0] = static_cast<uint8_t>(static_cast<int8_t>(-2));  // ofsI
+  put_u8(p, 1, mag);                                     // magI
+  p[2] = static_cast<uint8_t>(static_cast<int8_t>(1));   // ofsQ
+  put_u8(p, 3, mag);                                     // magQ
+  put_u8(p, 4, 114);                                     // cfgSource: ROM
+  return 28;
 }
 
 size_t enc_mon_ver(uint8_t *p) {
@@ -646,6 +692,7 @@ bool Device::poll_nav(uint8_t id, Writer w, void *ctx) {
     case kNavTimegps: n = enc_nav_timegps(s, p); break;
     case kNavTimeutc: n = enc_nav_timeutc(s, p); break;
     case kNavSat: n = enc_nav_sat(s, p); break;
+    case kNavSvinfo: n = enc_nav_svinfo(s, p); break;
     default: return false;
   }
   send(kNav, id, p, n, w, ctx);
@@ -880,6 +927,10 @@ void Device::on_ubx(uint8_t cls, uint8_t id, const uint8_t *p, uint16_t len, uin
       send(kMon, id, out, enc_mon_hw(last_, out), w, ctx);
       return;
     }
+    if (id == kMonHw2) {
+      send(kMon, id, out, enc_mon_hw2(last_, out), w, ctx);
+      return;
+    }
   }
   if (cls == kNav && len == 0 && have_last_ && poll_nav(id, w, ctx)) return;
   unknown_.add_ubx(cls, id, p, len, false, now_ms);
@@ -950,7 +1001,7 @@ void Device::build_epoch(const ReceiverState &s, uint32_t epoch, Writer w, void 
       {kNav, kNavPosllh, enc_nav_posllh}, {kNav, kNavStatus, enc_nav_status},   {kNav, kNavDop, enc_nav_dop},
       {kNav, kNavSol, enc_nav_sol},       {kNav, kNavPvt, enc_nav_pvt},         {kNav, kNavVelned, enc_nav_velned},
       {kNav, kNavTimegps, enc_nav_timegps}, {kNav, kNavTimeutc, enc_nav_timeutc}, {kNav, kNavSat, enc_nav_sat},
-      {kMon, kMonHw, enc_mon_hw},
+      {kNav, kNavSvinfo, enc_nav_svinfo}, {kMon, kMonHw, enc_mon_hw},       {kMon, kMonHw2, enc_mon_hw2},
   };
   uint8_t p[320];
   for (const Out &o : kOut) {

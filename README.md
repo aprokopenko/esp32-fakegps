@@ -9,7 +9,7 @@ The firmware emulates a u-blox NEO-M8N. It sends NMEA 0183 v4.10 and UBX message
 
 - Eight modes: silent, no fix, cold start, static, slow motion, fast motion, jamming and spoofing.
 - NMEA output: GGA, GLL, GSA, GSV, RMC and VTG. The talker is GN (multi-GNSS) or GP (GPS only).
-- UBX output: NAV-PVT, NAV-POSLLH, NAV-VELNED, NAV-STATUS, NAV-SOL, NAV-DOP, NAV-SAT, NAV-TIMEGPS, NAV-TIMEUTC and MON-HW.
+- UBX output: NAV-PVT, NAV-POSLLH, NAV-VELNED, NAV-STATUS, NAV-SOL, NAV-DOP, NAV-SAT, NAV-SVINFO, NAV-TIMEGPS, NAV-TIMEUTC, MON-HW and MON-HW2.
 - The firmware answers the UBX and `$PUBX` configuration messages that a host sends at start-up.
 - Fake sky: 12 GPS, 6 GLONASS and 6 Galileo satellites that move slowly.
 - Motion on one line: the object goes from the home point to the end point and back.
@@ -407,8 +407,9 @@ A high rate at a low baud rate does not fit (for example, 10 Hz UBX at 9600 baud
 
 ### UBX output messages
 
-NAV-PVT, NAV-POSLLH, NAV-VELNED, NAV-STATUS, NAV-SOL, NAV-DOP, NAV-SAT, NAV-TIMEGPS, NAV-TIMEUTC and MON-HW.
-The host enables them with CFG-MSG. The host can also poll the NAV messages and MON-HW (a NAV poll works after the first epoch).
+NAV-PVT, NAV-POSLLH, NAV-VELNED, NAV-STATUS, NAV-SOL, NAV-DOP, NAV-SAT, NAV-SVINFO, NAV-TIMEGPS, NAV-TIMEUTC, MON-HW and MON-HW2.
+The host enables them with CFG-MSG. The host can also poll the NAV messages, MON-HW and MON-HW2 (a NAV poll works after the first epoch).
+NAV-SVINFO shows chip generation 4 (u-blox 8). ArduPilot polls NAV-SVINFO to find the generation.
 
 ### NMEA output messages
 
@@ -424,8 +425,8 @@ GGA, GLL, GSA, GSV, RMC and VTG. The host can change the rate of each message wi
 | CFG-CFG | ACK. The firmware saves nothing. |
 | CFG-NAV5, CFG-GNSS, CFG-SBAS, CFG-TP5, CFG-INF, CFG-RXM, CFG-ANT, CFG-ODO, CFG-NAVX5, CFG-ITFM, CFG-PM2, CFG-PMS | A set is stored and gets ACK. A poll returns the stored value, or a default value. |
 | MON-VER | Poll. The answer is like a NEO-M8N: `ROM CORE 3.01`, `PROTVER=18.00`, `MOD=NEO-M8N-0`. |
-| MON-HW | Poll. |
-| NAV-* (the 9 messages above) | Poll. |
+| MON-HW, MON-HW2 | Poll. |
+| NAV-* (the 10 messages above) | Poll. |
 | `$PUBX,41` | Port, protocols and baud rate. |
 | `$PUBX,40` | Rate of each NMEA message. |
 | CFG-VALSET, CFG-VALGET, CFG-VALDEL | NAK. The M8 uses protocol 18, and these messages are for later generations. |

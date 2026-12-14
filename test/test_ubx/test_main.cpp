@@ -497,6 +497,30 @@ void test_nav_sat() {
   TEST_ASSERT_TRUE((u32(p, 40) & (1u << 3)) != 0);
 }
 
+void test_nav_svinfo() {
+  uint8_t buf[320];
+  const ReceiverState s = make_state();
+  const size_t n = ubx::enc_nav_svinfo(s, buf);
+  TEST_ASSERT_EQUAL_UINT(8 + 12 * 3, n);
+  const Bytes p(buf, buf + n);
+  TEST_ASSERT_EQUAL_UINT8(3, p[4]);                    // numCh
+  TEST_ASSERT_EQUAL_UINT8(ubx::kChipGenM8, p[5] & 0x07);  // chipGen: u-blox 8
+  // GPS 5: used
+  TEST_ASSERT_EQUAL_UINT8(5, p[9]);
+  TEST_ASSERT_EQUAL_HEX8(0x0D, p[10]);  // svUsed, orbitAvail, orbitEph
+  TEST_ASSERT_EQUAL_UINT8(7, p[11]);
+  TEST_ASSERT_EQUAL_UINT8(40, p[12]);
+  TEST_ASSERT_EQUAL_UINT8(45, p[13]);
+  TEST_ASSERT_EQUAL_UINT16(120, u16(p, 14));
+  // GLONASS 3: tracked, not used
+  TEST_ASSERT_EQUAL_UINT8(67, p[21]);
+  TEST_ASSERT_EQUAL_HEX8(0x0C, p[22]);
+  TEST_ASSERT_EQUAL_UINT8(4, p[23]);
+  // Galileo 7
+  TEST_ASSERT_EQUAL_UINT8(217, p[33]);
+  TEST_ASSERT_EQUAL_INT8(-5, static_cast<int8_t>(p[37]));
+}
+
 void test_nav_sat_empty() {
   uint8_t buf[32];
   ReceiverState s = make_nofix_state();
@@ -956,6 +980,38 @@ void test_device_nav_pvt_poll() {
   TEST_ASSERT_EQUAL_INT(0, t.d.unknown().size());
 }
 
+void test_device_mon_hw2_poll() {
+  Dev t;
+  const std::vector<Frame> r = t.send(ubx::kMon, ubx::kMonHw2, Bytes{});
+  TEST_ASSERT_EQUAL_UINT(1, r.size());
+  TEST_ASSERT_EQUAL_HEX8(ubx::kMonHw2, r[0].id);
+  TEST_ASSERT_EQUAL_UINT(28, r[0].payload.size());
+  TEST_ASSERT_EQUAL_INT(0, t.d.unknown().size());
+}
+
+// ArduPilot: poll NAV-SVINFO, then CFG-MSG MON-HW2 poll, set to 5, poll again.
+void test_device_ardupilot_svinfo_and_hw2() {
+  Dev t;
+  t.epoch(make_state(), 0);
+  std::vector<Frame> r = t.send(ubx::kNav, ubx::kNavSvinfo, Bytes{});
+  TEST_ASSERT_EQUAL_UINT(1, r.size());
+  TEST_ASSERT_EQUAL_HEX8(ubx::kNavSvinfo, r[0].id);
+  TEST_ASSERT_EQUAL_UINT8(ubx::kChipGenM8, r[0].payload[5] & 0x07);
+
+  r = t.send(ubx::kCfg, 0x01, Bytes{ubx::kMon, ubx::kMonHw2});
+  TEST_ASSERT_EQUAL_UINT(2, r.size());
+  TEST_ASSERT_EQUAL_UINT8(0, r[0].payload[3]);
+  r = t.send(ubx::kCfg, 0x01, msg_payload(ubx::kMon, ubx::kMonHw2, 5));
+  expect_ack(r[0], true, 0x06, 0x01);
+  r = t.send(ubx::kCfg, 0x01, Bytes{ubx::kMon, ubx::kMonHw2});
+  TEST_ASSERT_EQUAL_UINT8(5, r[0].payload[3]);
+  TEST_ASSERT_EQUAL_INT(0, t.d.unknown().size());
+
+  bool hw2 = false;
+  for (const Frame &f : t.epoch(make_state(), 5)) hw2 = hw2 || (f.cls == ubx::kMon && f.id == ubx::kMonHw2);
+  TEST_ASSERT_TRUE(hw2);
+}
+
 void test_device_nav_pvt_poll_before_epoch() {
   Dev t;
   const std::vector<Frame> r = t.send(ubx::kNav, ubx::kNavPvt, Bytes{});
@@ -1058,6 +1114,7 @@ int main() {
   RUN_TEST(test_nav_sol);
   RUN_TEST(test_nav_dop);
   RUN_TEST(test_nav_sat);
+  RUN_TEST(test_nav_svinfo);
   RUN_TEST(test_nav_sat_empty);
   RUN_TEST(test_mon_hw_jamming_state);
   RUN_TEST(test_mon_ver);
@@ -1105,6 +1162,8 @@ int main() {
   RUN_TEST(test_device_mon_hw_poll);
   RUN_TEST(test_device_nav_pvt_poll);
   RUN_TEST(test_device_nav_pvt_poll_before_epoch);
+  RUN_TEST(test_device_mon_hw2_poll);
+  RUN_TEST(test_device_ardupilot_svinfo_and_hw2);
 
   RUN_TEST(test_unknown_class_logged);
   RUN_TEST(test_unknown_same_message_counts);

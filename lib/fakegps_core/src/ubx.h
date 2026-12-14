@@ -29,10 +29,15 @@ constexpr uint8_t kNavPvt = 0x07;
 constexpr uint8_t kNavVelned = 0x12;
 constexpr uint8_t kNavTimegps = 0x20;
 constexpr uint8_t kNavTimeutc = 0x21;
+constexpr uint8_t kNavSvinfo = 0x30;
 constexpr uint8_t kNavSat = 0x35;
 // MON message IDs
 constexpr uint8_t kMonVer = 0x04;
 constexpr uint8_t kMonHw = 0x09;
+constexpr uint8_t kMonHw2 = 0x0B;
+
+// NAV-SVINFO globalFlags.chipGen of a u-blox 8 / M8 module.
+constexpr uint8_t kChipGenM8 = 4;
 
 // u-blox protocol masks (CFG-PRT, $PUBX,41)
 constexpr uint8_t kProtoUbx = 0x01;
@@ -85,7 +90,9 @@ size_t enc_nav_dop(const ReceiverState &s, uint8_t *p);      // 18
 size_t enc_nav_timegps(const ReceiverState &s, uint8_t *p);  // 16
 size_t enc_nav_timeutc(const ReceiverState &s, uint8_t *p);  // 20
 size_t enc_nav_sat(const ReceiverState &s, uint8_t *p);      // 8 + 12 * n
+size_t enc_nav_svinfo(const ReceiverState &s, uint8_t *p);   // 8 + 12 * n
 size_t enc_mon_hw(const ReceiverState &s, uint8_t *p);       // 60
+size_t enc_mon_hw2(const ReceiverState &s, uint8_t *p);      // 28
 size_t enc_mon_ver(uint8_t *p);                              // 40 + 30 * n
 
 // Record of a host message that the emulator does not fully understand.
